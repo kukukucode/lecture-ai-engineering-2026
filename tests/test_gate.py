@@ -94,3 +94,24 @@ def test_regression_cases_are_well_formed():
         assert c["question"].strip()
         assert isinstance(c["expect_lecture"], int) and 1 <= c["expect_lecture"] <= 13
     json.dumps(cases, ensure_ascii=False)
+
+def test_cited_pages_retrieved():
+    def check(answer, pages):
+        return gate.check_answer(
+            answer, ["search_materials"], [], 2, pages
+        )["cited_pages_retrieved"]
+
+    assert check("第2回・PDF p.52", {(2, 52)})
+    assert not check("第2回・PDF p.99", {(2, 52)})
+
+    assert check(
+        "第2回・PDF p.51, p.52",
+        {(2, 51), (2, 52)},
+    )
+    assert not check(
+        "第2回・PDF p.51, p.52",
+        {(2, 52)},
+    )
+
+    assert not check("第3回・PDF p.52", {(2, 52)})
+    assert not check("出典なし", {(2, 52)})

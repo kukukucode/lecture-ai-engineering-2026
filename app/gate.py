@@ -34,8 +34,13 @@ EXPERIMENT = "lec08-gate"
 
 # 回答の中の出典「第N回・PDF p.N」。N（回）を取り出す
 CITATION = re.compile(r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*p\.?\s*\d+")
-CHECK_NAMES = {"citation": "出典", "searched": "検索", "no_search_error": "検索エラーなし", "expected_lecture": "根拠の回"}
-
+CHECK_NAMES = {
+    "citation": "出典",
+    "searched": "検索",
+    "no_search_error": "検索エラーなし",
+    "expected_lecture": "根拠の回",
+    "cited_pages_retrieved": "出典のページ",
+}
 # 答えを決めるもの（モデル・指示・参照データ・行動・物差し）と、run に記録する項目の対応
 CATEGORIES = {
     "モデル": ["model"],
@@ -150,19 +155,30 @@ def stage0(current: dict, baseline: dict | None) -> bool:
 
 
 # ---------------------------------------------------------------- 段階1
-def check_answer(answer: str, called: list[str], search_errors: list[str], expect_lecture: int,
-                 retrieved: set[tuple[int, int]]) -> dict:
-    """ルールで判定する。どれも LLM を呼ばずに決まる。
-
-    retrieved は、検索で取得したページの (回, ページ) の集まり。例: {(2, 51), (2, 52)}
-    """
+def check_answer(answer: str, called: list[str], search_errors: list[str],
+                 expect_lecture: int, retrieved: set[tuple[int, int]]) -> dict:
+    """回答の出典と検索結果を検証する。"""
     cited = {int(n) for n in CITATION.findall(answer)}
-    # TODO(第8回 宿題・実装): 回答に書いたページが retrieved に含まれるかを確かめるルールを足そう
+
+    pattern = re.compile(
+        r"第\s*(\d+)\s*回\s*[・･、,]?\s*PDF\s*"
+        r"(p\.?\s*\d+(?:\s*[,、，]\s*p\.?\s*\d+)*)"
+    )
+
+    cited_pages = set()
+    for match in pattern.finditer(answer):
+        lecture = int(match.group(1))
+        pages = re.findall(r"p\.?\s*(\d+)", match.group(2))
+        cited_pages.update((lecture, int(page)) for page in pages)
+
     return {
         "citation": bool(cited),
         "searched": "search_materials" in called,
         "no_search_error": not search_errors,
         "expected_lecture": expect_lecture in cited,
+        "cited_pages_retrieved": (
+            bool(cited_pages) and cited_pages.issubset(retrieved)
+        ),
     }
 
 
